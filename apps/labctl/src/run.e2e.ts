@@ -22,7 +22,7 @@ backends:
 capacity_rps: { tiny: 500 }
 `);
 const experimentFile = join(root, 'short.yaml');
-writeFileSync(experimentFile, 'name: short\npolicies: [rr, wlc]\nworkloads: [tiny]\nloads: [1]\nrepeats: 2\nseconds: 1\nwarmup: 0.2\n');
+writeFileSync(experimentFile, 'name: short\npolicies: [rr, direct]\nworkloads: [tiny]\nloads: [1]\nrepeats: 2\nseconds: 1\nwarmup: 0.2\n');
 
 function labctl(args: string[], onOutput: (text: string, kill: () => void) => void = () => {}): Promise<{ code: number; out: string }> {
   return new Promise((resolve) => {
@@ -61,13 +61,12 @@ test('หยุดกลางคันแล้วสั่งใหม่ ท�
   const schedule = (dir: string) => gunzipSync(readFileSync(join(dir, 'requests.csv.gz'))).toString()
     .trim().split('\n').map((l) => l.split(',').slice(0, 4).join());
   for (const rep of [1, 2]) {
-    assert.deepEqual(schedule(cell('rr', rep)), schedule(cell('wlc', rep)));
-    for (const policy of ['rr', 'wlc']) {
-      const meta = JSON.parse(readFileSync(join(cell(policy, rep), 'meta.json'), 'utf8')) as { lb: { policy: string; requests: number } };
-      assert.equal(meta.lb.policy, policy);
-      assert.equal(meta.lb.requests, schedule(cell(policy, rep)).length - 1);
-      assert.ok(existsSync(join(cell(policy, rep), 'resources.csv')));
-    }
+    assert.deepEqual(schedule(cell('rr', rep)), schedule(cell('direct', rep)));
+    const meta = (policy: string) =>
+      JSON.parse(readFileSync(join(cell(policy, rep), 'meta.json'), 'utf8')) as { lb: { policy: string; requests: number } | null };
+    assert.deepEqual([meta('rr').lb?.policy, meta('rr').lb?.requests], ['rr', schedule(cell('rr', rep)).length - 1]);
+    assert.equal(meta('direct').lb, null, 'direct ต้องไม่ผ่าน LB');
+    for (const policy of ['rr', 'direct']) assert.ok(existsSync(join(cell(policy, rep), 'resources.csv')));
   }
   assert.notDeepEqual(schedule(cell('rr', 1)), schedule(cell('rr', 2)));
 

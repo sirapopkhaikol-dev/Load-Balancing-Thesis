@@ -47,13 +47,13 @@ function sensorLog(bytes: number): Buffer {
 export class Client {
   #agent = new Agent({ keepAlive: true, maxFreeSockets: 4096 });
   #payloads = new Payloads();
-  readonly #host: string;
-  readonly #port: number;
+  #next = 0;
+  readonly #targets: URL[];
   readonly #timeoutMs: number;
 
-  constructor(target: URL, timeoutMs = 15_000) {
-    this.#host = target.hostname;
-    this.#port = Number(target.port || 80);
+  /** ใส่หลายปลายทางได้ จะวนส่งทีละตัว (ใช้ตอนยิงตรงไปที่ backend โดยไม่ผ่าน LB) */
+  constructor(targets: URL | URL[], timeoutMs = 15_000) {
+    this.#targets = [targets].flat();
     this.#timeoutMs = timeoutMs;
   }
 
@@ -64,6 +64,7 @@ export class Client {
 
   send(task: Task, done: (reply: Reply) => void): void {
     const body = this.#payloads.for(task);
+    const target = this.#targets[this.#next++ % this.#targets.length]!;
     let finished = false;
     const finish = (status: number, error: string, headers: NodeJS.Dict<string | string[]> = {}) => {
       if (finished) return;
@@ -80,8 +81,8 @@ export class Client {
     };
     const req = request({
       agent: this.#agent,
-      host: this.#host,
-      port: this.#port,
+      host: target.hostname,
+      port: target.port,
       method: hasBody(task.type) ? 'POST' : 'GET',
       path: taskPath(task),
       headers: body ? { 'content-type': 'application/octet-stream', 'content-length': body.length } : {},
