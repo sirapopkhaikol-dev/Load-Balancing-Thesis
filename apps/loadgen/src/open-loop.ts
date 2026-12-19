@@ -10,14 +10,52 @@ export interface Sample extends Reply {
 }
 
 /**
+ * เก็บผลระหว่างทดสอบลงในตารางตัวเลขที่จองไว้ล่วงหน้า
+ * ถ้าสร้าง object ใหม่ให้ทุก request ตัวเก็บขยะ (GC) ต้องหยุดโปรแกรมครั้งละ 5-7 ms แล้วไปโผล่เป็น latency ปลอม
+ */
+class Recorder {
+  readonly #arrivals: readonly Arrival[];
+  readonly #numbers: Float64Array;
+  readonly #backends: string[] = [];
+  readonly #errors: string[] = [];
+
+  constructor(arrivals: readonly Arrival[]) {
+    this.#arrivals = arrivals;
+    this.#numbers = new Float64Array(arrivals.length * 8);
+  }
+
+  write(i: number, lagMs: number, latencyMs: number, r: Reply): void {
+    const backend = indexIn(this.#backends, r.backend);
+    const error = indexIn(this.#errors, r.error);
+    this.#numbers.set([lagMs, latencyMs, r.status, r.serviceMs, r.queueMs, r.decisionUs, backend, error], i * 8);
+  }
+
+  samples(): Sample[] {
+    return this.#arrivals.map((arrival, i) => {
+      const [lagMs, latencyMs, status, serviceMs, queueMs, decisionUs, backend, error] = this.#numbers.subarray(i * 8, i * 8 + 8) as unknown as number[];
+      return {
+        arrival, lagMs: lagMs!, latencyMs: latencyMs!, status: status!, serviceMs: serviceMs!, queueMs: queueMs!,
+        decisionUs: decisionUs!, backend: this.#backends[backend!]!, error: this.#errors[error!]!,
+      };
+    });
+  }
+}
+
+/** ตำแหน่งของข้อความในรายการ (เพิ่มให้ถ้ายังไม่มี) ใช้เก็บข้อความซ้ำๆ เป็นตัวเลข */
+function indexIn(list: string[], text: string): number {
+  const i = list.indexOf(text);
+  return i === -1 ? list.push(text) - 1 : i;
+}
+
+/**
  * ยิงตามตารางโดยไม่รอคำตอบของ request ก่อนหน้า (open-loop)
  *
  *   open-loop    ผู้ใช้จริงไม่รู้ว่า server ช้า จึงเข้ามาเรื่อยๆ     <- ใช้แบบนี้
  *   closed-loop  รอคำตอบก่อนค่อยยิงตัวถัดไป พอ server ช้า โหลดก็ลดลงเอง ผลจึงดูดีเกินจริง
  */
 export function runOpenLoop(client: Client, arrivals: readonly Arrival[]): Promise<Sample[]> {
-  const samples = new Array<Sample>(arrivals.length);
-  if (arrivals.length === 0) return Promise.resolve(samples);
+  if (arrivals.length === 0) return Promise.resolve([]);
+  const recorder = new Recorder(arrivals);
   client.prepare(arrivals.map((a) => a.task));
 
   return new Promise((resolve) => {
@@ -30,8 +68,8 @@ export function runOpenLoop(client: Client, arrivals: readonly Arrival[]): Promi
       const due = start + arrival.atMs;
       const lagMs = performance.now() - due;
       client.send(arrival.task, (reply) => {
-        samples[index] = { ...reply, arrival, lagMs, latencyMs: performance.now() - due };
-        if (++answered === arrivals.length) resolve(samples);
+        recorder.write(index, lagMs, performance.now() - due, reply);
+        if (++answered === arrivals.length) resolve(recorder.samples());
       });
     };
 

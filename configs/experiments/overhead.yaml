@@ -5,5 +5,5 @@ policies: [direct, rr]
 workloads: [tiny]
 rps: [1500, 3000]
 repeats: 3
-seconds: 10
-warmup: 3
+seconds: 20
+warmup: 7   # ให้ V8 แปลโค้ดเป็นภาษาเครื่องและเปิดสายไว้ครบก่อนเริ่มวัด
