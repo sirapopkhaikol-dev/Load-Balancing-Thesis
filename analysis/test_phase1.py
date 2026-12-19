@@ -1,6 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import pandas as pd
 
@@ -32,6 +33,12 @@ class Phase1Test(unittest.TestCase):
         self.assertEqual(len(table), 6)
         self.assertEqual(table[(table.level == "load85") & (table.policy == "wlc")].p99.item(), 84)
         self.assertTrue((self.out / "baselines.png").exists())
+
+    def test_overloaded_policy_does_not_flatten_the_others(self):
+        with mock.patch.object(phase1, "bar_axes", wraps=phase1.bar_axes) as axes:
+            table = phase1.baselines(runs(rr=[6000, 6100], wrr=[70, 72], wlc=[40, 44]), self.out)
+        self.assertEqual({call.args[2] for call in axes.call_args_list}, {180.0})
+        self.assertEqual(table[(table.level == "load60") & (table.policy == "rr")].p99.item(), 6050)
 
     def test_speed_ratio_compares_full_load_only(self):
         rows = [("sweep", mode, host, "query", 1, 0, ms) for mode, scale in [("full", 1), ("idle", 9)]
