@@ -19,6 +19,21 @@ flowchart LR
 
 conflict เกิดได้ที่เดียวคือตอน merge PR เครื่อง server แค่รับ commit ที่ merge เสร็จแล้ว จึงไม่มี conflict บน server
 
+## ครั้งแรกบน PC
+
+```bash
+git clone https://github.com/sirapopkhaikol-dev/Load-Balancing-Thesis.git
+cd Load-Balancing-Thesis && npm ci && npm run check
+```
+
+ตั้งอีเมลของ commit เป็นแบบ noreply ก่อน เพราะ repo เป็น public ใครก็เห็นอีเมลใน commit ได้ ดูที่อยู่ของตัวเองได้ที่ https://github.com/settings/emails
+
+```bash
+git config user.email "ID+USERNAME@users.noreply.github.com"
+```
+
+จะแก้บน headnode ใน `~/nonkun/dev` แทนก็ได้ ทำเหมือนกันทุกขั้น
+
 ## ทำงานหนึ่งรอบ
 
 เริ่มจาก branch ของวันนั้น
@@ -58,10 +73,12 @@ flowchart TD
   B -->|มี| X[หยุด แจ้งเลข process]
   B -->|ไม่มี| C["หา commit ล่าสุดของ branch บน GitHub"]
   C --> D[ปิดโปรแกรมของเราทุกเครื่อง]
-  D --> E{มีคนแก้ไฟล์ใน app/ ไหม}
+  D --> E{"มีคนแก้ไฟล์ใน app/ ไหม"}
   E -->|มี| Y["หยุด แสดงไฟล์ที่ถูกแก้<br/>(ไม่เขียนทับ)"]
   E -->|ไม่มี| F[ทั้ง 3 เครื่องไปที่ commit เดียวกัน]
 ```
+
+ตัว `labctl` เองรันจาก `~/nonkun/dev` ถ้ารอบนั้นแก้ `labctl` ด้วย ให้ `git pull` ใน `dev/` บน headnode ก่อนสั่ง deploy
 
 commit ที่ยังไม่ได้ push จะไม่ถูก deploy ผลการทดลองทุกครั้งจึงย้อนกลับไปหาโค้ดบน GitHub ได้เสมอ
 
