@@ -5,6 +5,7 @@
 อ่านจาก ../results ถ้าการทดลองไหนยังไม่ได้รันจะข้ามรูปนั้น
 """
 
+import json
 import sys
 from pathlib import Path
 
@@ -13,7 +14,7 @@ import numpy as np
 import pandas as pd
 
 import lab
-from style import AXIS, BLUE, INK, MUTED, POLICY, rounded_barh, save, title
+from style import AXIS, BLUE, INK, MUTED, POLICY, rounded_barh, save, title, value_label
 
 TASKS = {"telemetry": "telemetry  (ทศนิยม)", "compress": "compress  (จำนวนเต็ม)", "query": "query  (memory)", "image": "image  (CPU)"}
 
@@ -32,7 +33,7 @@ def bar_axes(ax, labels: list[str], limit: float, xlabel: str) -> None:
     ax.spines["left"].set_color(AXIS)
 
 
-def speed_ratio(calibration: Path, weight: float, out: Path) -> pd.DataFrame:
+def speed_ratio(calibration: Path, weight: float | None, out: Path) -> pd.DataFrame:
     """node2 เร็วกว่า node1 กี่เท่า แยกตามประเภทงาน (วัดตอนทุก worker ทำงานเต็ม)"""
     d = pd.read_csv(calibration / "service-times.csv.gz")
     d = d[(d.workload == "sweep") & (d["mode"] == "full")].assign(host=lambda x: np.where(x.backend == "B1", "node1", "node2"))
@@ -47,8 +48,9 @@ def speed_ratio(calibration: Path, weight: float, out: Path) -> pd.DataFrame:
     bar_axes(ax, [TASKS[t] for t in ratio.index], 2.0, "เร็วกว่ากี่เท่า")
     for i, v in enumerate(ratio):
         rounded_barh(ax, i, v, BLUE)
-        ax.annotate(f"{v:.2f}×", (v, i), xytext=(6, 0), textcoords="offset points", va="center", fontweight="semibold")
-    reference(ax, weight, f"น้ำหนักค่าเดียวที่ใช้กับทุกงาน {weight:.2f}×")
+        value_label(ax, v, i, f"{v:.2f}×")
+    if weight:
+        reference(ax, weight, f"ค่าเดียวที่ตั้งไว้ {weight:.2f}×")
     save(fig, out / "speed-ratio.png")
     return cost
 
@@ -67,12 +69,12 @@ def overhead(runs: pd.DataFrame, out: Path) -> pd.DataFrame:
           "latency ผ่าน LB ลบด้วยยิงตรงไปที่ backend เส้นบางคือค่าต่ำสุดถึงสูงสุดของแต่ละรอบ")
     for ax, rps in zip(np.atleast_1d(axes), levels):
         bar_axes(ax, list(metrics.values()), max(1.25, worst * 1.15), "ms ที่เพิ่มขึ้น")
-        ax.text(0, 1.2, f"{rps:,.0f} request/วินาที", transform=ax.transAxes, fontweight="semibold")
+        ax.text(0, 1.2, f"{rps:,.0f} request/วินาที", transform=ax.transAxes, fontweight="bold")
         for i, m in enumerate(metrics):
             v = added.loc[rps, m]
             rounded_barh(ax, i, v.mean(), BLUE)
             ax.plot([v.min(), v.max()], [i, i], color=INK, linewidth=1, zorder=5)
-            ax.annotate(f"{v.mean():.2f}", (max(v.max(), v.mean()), i), xytext=(6, 0), textcoords="offset points", va="center", fontweight="semibold")
+            value_label(ax, v.max(), i, f"{v.mean():.2f}")
         reference(ax, 1, "เกณฑ์ 1 ms")
     save(fig, out / "lb-overhead.png")
     return added
@@ -81,23 +83,27 @@ def overhead(runs: pd.DataFrame, out: Path) -> pd.DataFrame:
 def baselines(runs: pd.DataFrame, out: Path) -> pd.DataFrame:
     """p99 ของแต่ละอัลกอริทึมที่แต่ละระดับโหลด"""
     levels = sorted(runs.level.unique(), key=lambda s: int(s.removeprefix("load")))
+    limit = runs.latency_p99.max() * 1.25  # ทุกช่องใช้แกนเดียวกัน ความยาวแท่งจึงเทียบข้ามระดับโหลดได้
     fig, axes = plt.subplots(1, len(levels), figsize=(8.4, 3.7), sharey=True)
     fig.subplots_adjust(left=0.27, right=0.95, top=0.66, bottom=0.16, wspace=0.14)
     table = []
     for ax, level in zip(np.atleast_1d(axes), levels):
         part = runs[runs.level == level]
         means = {p: lab.mean_ci(part[part.policy == p].latency_p99) for p in POLICY}
-        bar_axes(ax, [POLICY[p][0] for p in POLICY], max(part.latency_p99) * 1.22, "p99 (ms)")
-        ax.text(0, 1.06, f"โหลด {level.removeprefix('load')}%", transform=ax.transAxes, fontweight="semibold")
+        bar_axes(ax, [POLICY[p][0] for p in POLICY], limit, "p99 (ms)")
+        ax.text(0, 1.06, f"โหลด {level.removeprefix('load')}%", transform=ax.transAxes, fontweight="bold")
         for i, p in enumerate(POLICY):
             v = part[part.policy == p].latency_p99
             rounded_barh(ax, i, v.mean(), POLICY[p][1])
             ax.plot([v.min(), v.max()], [i, i], color=INK, linewidth=1, zorder=5)
-            ax.annotate(f"{v.mean():.0f}", (v.max(), i), xytext=(6, 0), textcoords="offset points", va="center", fontweight="semibold")
+            value_label(ax, v.max(), i, f"{v.mean():.0f}")
             table.append({"level": level, "policy": p, "p99": means[p][0], "ci": means[p][1]})
-    title(fig, "ยิ่งรู้สถานะของ server มาก p99 ยิ่งต่ำ", "workload แบบผสม เฉลี่ยหลายรอบ เส้นบางคือค่าต่ำสุดถึงสูงสุดของแต่ละรอบ")
+    table = pd.DataFrame(table)
+    winners = set(table.loc[table.groupby("level").p99.idxmin(), "policy"])
+    title(fig, f"{POLICY[winners.pop()][0]} ได้ p99 ต่ำสุดทุกระดับโหลด" if len(winners) == 1 else "ผู้ชนะเปลี่ยนไปตามระดับโหลด",
+          "workload แบบผสม เฉลี่ยหลายรอบ เส้นบางคือค่าต่ำสุดถึงสูงสุดของแต่ละรอบ")
     save(fig, out / "baselines.png")
-    return pd.DataFrame(table)
+    return table
 
 
 def main() -> None:
@@ -115,15 +121,16 @@ def main() -> None:
         done = sorted(p.parent for p in (lab.RESULTS / "calibration").glob("*/capacity.json") if "sweep" in p.read_text())
         if not done:
             raise FileNotFoundError("ยังไม่มีผล labctl calibrate sweep")
-        return speed_ratio(done[-1], 1.45, out)
+        used = [b["speed"] for f in (lab.RESULTS / "baselines").glob("**/meta.json") for b in json.loads(f.read_text())["backends"]]
+        return speed_ratio(done[-1], max(used, default=None), out)
 
     def repeatability():
-        p99 = lab.load_runs("repeatability").latency_p99
-        return pd.DataFrame({"p99 แต่ละรอบ": p99, "ต่างจากค่าเฉลี่ย %": (p99 / p99.mean() - 1) * 100})
+        p99 = lab.load_runs("repeatability").pivot_table(index="rep", columns="policy", values="latency_p99")
+        return (p99 / p99.mean() - 1) * 100
 
     section("ความเร็วของแต่ละงาน", calibrated)
     section("เวลาที่ LB เพิ่ม", lambda: overhead(lab.load_runs("overhead"), out))
-    section("วัดซ้ำได้แค่ไหน", repeatability)
+    section("วัดซ้ำได้แค่ไหน (p99 ต่างจากค่าเฉลี่ยกี่ %)", repeatability)
     section("อัลกอริทึมพื้นฐาน", lambda: baselines(lab.load_runs("baselines"), out))
 
 

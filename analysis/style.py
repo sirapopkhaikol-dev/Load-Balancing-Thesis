@@ -6,6 +6,8 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from matplotlib.patches import PathPatch
+from matplotlib.path import Path as Outline
 
 INK, MUTED, GRID, AXIS, SURFACE = "#191919", "#666666", "#e7e7e7", "#c2c2c2", "#ffffff"
 BLUE, ORANGE, AQUA = "#257de0", "#f47230", "#00b894"
@@ -23,21 +25,27 @@ plt.rcParams.update({
 
 def title(fig, text: str, subtitle: str, top: float = 0.97) -> None:
     """หัวเรื่องบอกข้อสรุป บรรทัดรองบอกว่าวัดอะไร"""
-    fig.text(0.02, top, text, fontsize=14, fontweight="semibold", va="top")
+    fig.text(0.02, top, text, fontsize=14, fontweight="bold", va="top")
     fig.text(0.02, top - 0.4 / fig.get_figheight(), subtitle, fontsize=10.5, color=MUTED, va="top")
 
 
 def rounded_barh(ax, y: float, width: float, color: str, height: float = 0.42) -> None:
-    """แท่งแนวนอนที่มุมมนเฉพาะปลายด้านข้อมูล ฐานเป็นเหลี่ยม"""
-    from matplotlib.patches import FancyBboxPatch, Rectangle
-    fig = ax.figure
-    fig.canvas.draw()
-    px = ax.transData.inverted().transform([(0, 0), (4 * fig.dpi / 72, 4 * fig.dpi / 72)])
-    rx, ry = abs(px[1][0] - px[0][0]), abs(px[1][1] - px[0][1])
-    width = max(width, 2 * rx)
-    ax.add_patch(FancyBboxPatch((rx, y - height / 2 + ry), width - 2 * rx, height - 2 * ry, color=color, linewidth=0,
-                                boxstyle=f"round,pad={rx},rounding_size={rx}", mutation_aspect=ry / rx, clip_on=False, zorder=3))
-    ax.add_patch(Rectangle((0, y - height / 2), width / 2, height, color=color, linewidth=0, zorder=3))
+    """แท่งแนวนอนที่มุมมนเฉพาะปลายด้านข้อมูล ฐานเป็นเหลี่ยม (ต้องตั้ง xlim/ylim ก่อนเรียก)"""
+    ax.figure.canvas.draw()
+    corner = 4 * ax.figure.dpi / 72
+    origin, edge = ax.transData.inverted().transform([(0, 0), (corner, corner)])
+    rx, ry = abs(edge - origin)
+    width, low, high = max(width, rx), y - height / 2, y + height / 2
+    outline = Outline(
+        [(0, low), (width - rx, low), (width, low), (width, low + ry), (width, high - ry), (width, high), (width - rx, high), (0, high), (0, low)],
+        [Outline.MOVETO, Outline.LINETO, Outline.CURVE3, Outline.CURVE3, Outline.LINETO, Outline.CURVE3, Outline.CURVE3, Outline.LINETO, Outline.CLOSEPOLY])
+    ax.add_patch(PathPatch(outline, facecolor=color, linewidth=0, clip_on=False, zorder=3))
+
+
+def value_label(ax, x: float, y: float, text: str) -> None:
+    """ตัวเลขต่อท้ายแท่ง มีพื้นขาวรองเพื่อให้อ่านออกแม้ทับเส้นเกณฑ์"""
+    ax.annotate(text, (x, y), xytext=(6, 0), textcoords="offset points", va="center", fontweight="bold", zorder=6,
+                bbox={"facecolor": SURFACE, "edgecolor": "none", "pad": 1.5})
 
 
 def save(fig, path: Path) -> None:
