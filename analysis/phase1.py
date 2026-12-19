@@ -83,7 +83,11 @@ def overhead(runs: pd.DataFrame, out: Path) -> pd.DataFrame:
 def baselines(runs: pd.DataFrame, out: Path) -> pd.DataFrame:
     """p99 ของแต่ละอัลกอริทึมที่แต่ละระดับโหลด"""
     levels = sorted(runs.level.unique(), key=lambda s: int(s.removeprefix("load")))
-    limit = runs.latency_p99.max() * 1.25  # ทุกช่องใช้แกนเดียวกัน ความยาวแท่งจึงเทียบข้ามระดับโหลดได้
+    # ทุกช่องใช้แกนเดียวกัน ความยาวแท่งจึงเทียบข้ามระดับโหลดได้
+    # ตัวที่รับโหลดไม่ไหวอาจสูงกว่าเป็นสิบเท่า จึงไม่ให้กำหนดแกน แต่ตัดแท่งที่ขอบแล้วเขียนค่าจริงแทน
+    mean = runs.groupby(["level", "policy"]).latency_p99.mean()
+    normal = mean[mean <= 5 * mean.min()].index
+    limit = runs.set_index(["level", "policy"]).latency_p99.loc[lambda v: v.index.isin(normal)].max() * 1.25
     fig, axes = plt.subplots(1, len(levels), figsize=(8.4, 3.7), sharey=True)
     fig.subplots_adjust(left=0.27, right=0.95, top=0.66, bottom=0.16, wspace=0.14)
     table = []
@@ -94,9 +98,14 @@ def baselines(runs: pd.DataFrame, out: Path) -> pd.DataFrame:
         ax.text(0, 1.06, f"โหลด {level.removeprefix('load')}%", transform=ax.transAxes, fontweight="bold")
         for i, p in enumerate(POLICY):
             v = part[part.policy == p].latency_p99
-            rounded_barh(ax, i, v.mean(), POLICY[p][1])
-            ax.plot([v.min(), v.max()], [i, i], color=INK, linewidth=1, zorder=5)
-            value_label(ax, v.max(), i, f"{v.mean():.0f}")
+            if (level, p) in normal:
+                rounded_barh(ax, i, v.mean(), POLICY[p][1])
+                ax.plot([v.min(), v.max()], [i, i], color=INK, linewidth=1, zorder=5)
+                value_label(ax, v.max(), i, f"{v.mean():.0f}")
+            else:
+                ax.barh(i, limit, height=0.42, color=POLICY[p][1], zorder=3)
+                ax.annotate(f"{v.mean():,.0f} (เกินแกน) →", (limit, i), xytext=(-8, 0), textcoords="offset points", ha="right",
+                            va="center", fontweight="bold", color="white", zorder=6)
             table.append({"level": level, "policy": p, "p99": means[p][0], "ci": means[p][1]})
     table = pd.DataFrame(table)
     winners = set(table.loc[table.groupby("level").p99.idxmin(), "policy"])
