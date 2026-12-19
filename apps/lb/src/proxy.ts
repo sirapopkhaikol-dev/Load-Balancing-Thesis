@@ -21,6 +21,7 @@ export interface LbOptions {
   policy: Policy;
   /** รอคำตอบจาก backend ได้นานสุดเท่านี้ เกินแล้วตอบ 504 */
   timeoutMs?: number;
+  commit?: string;
 }
 
 export interface LoadBalancer {
@@ -30,7 +31,9 @@ export interface LoadBalancer {
 }
 
 export interface LbMetrics {
+  pid: number;
   policy: string;
+  commit: string;
   requests: number;
   decisionUs: { p50: number; p99: number; max: number };
   /** สัดส่วนเวลาที่ event loop ไม่ว่าง ถ้าเข้าใกล้ 1 แปลว่าตัว LB เองเป็นคอขวด */
@@ -70,7 +73,9 @@ export async function startLoadBalancer(opts: LbOptions): Promise<LoadBalancer> 
   const loopStart = performance.eventLoopUtilization();
 
   const metrics = (): LbMetrics => ({
+    pid: process.pid,
     policy: policy.name,
+    commit: opts.commit ?? '',
     requests: servers.reduce((sum, s) => sum + s.sent, 0),
     decisionUs: {
       p50: decisionNs.percentile(50) / 1000,

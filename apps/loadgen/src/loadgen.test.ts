@@ -56,7 +56,8 @@ test('server ช้าแล้วอัตรายิงไม่ตก', asyn
   const samples = await runOpenLoop(client, every(5, 100));
   client.close();
   assert.ok(peak >= 40, `ควรมีงานค้างพร้อมกันราว 50 ได้ ${peak}`);
-  assert.ok(quantiles(samples.map((s) => s.lagMs)).p95 < 5);
+  // ถ้ารอคำตอบก่อนยิงตัวถัดไป lag จะสะสมเป็นหลักหมื่น ms
+  assert.ok(quantiles(samples.map((s) => s.lagMs)).p95 < 100);
   assert.ok(samples.every((s) => s.status === 200 && s.latencyMs >= 249));
 });
 

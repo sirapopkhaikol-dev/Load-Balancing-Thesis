@@ -41,7 +41,7 @@ export async function startBackend(opts: BackendOptions): Promise<Backend> {
 
   const server = createServer(async (req, res) => {
     const url = req.url ?? '/';
-    if (url === '/healthz') return sendJson(res, 200, { id: opts.id, ok: true });
+    if (url === '/healthz') return sendJson(res, 200, { id: opts.id, pid: process.pid });
     if (url === '/stats') {
       return sendJson(res, 200, {
         id: opts.id,

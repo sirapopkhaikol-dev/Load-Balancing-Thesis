@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# ใช้ Node ของแล็บที่อยู่ใน nonkun/tools ก่อน ถ้าไม่มี (เช่นบน PC) ใช้ตัวที่ติดตั้งไว้ในเครื่อง
+repo="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+node="$repo/../tools/node/bin/node"
+[ -x "$node" ] || node=node
+exec "$node" "$repo/apps/labctl/src/main.ts" "$@"

@@ -1,0 +1,7 @@
+name: mixed
+description: งานเบาเป็นส่วนใหญ่ ปนงานหนักหลายแบบ เหมือน backend ของระบบ IoT
+mix:
+  - { type: telemetry, weight: 60, size: [1024, 2048] }
+  - { type: query, weight: 20, size: [200000, 400000] }
+  - { type: compress, weight: 15, size: { median: 100000, sigma: 0.8, max: 1000000 } }
+  - { type: image, weight: 5, size: [512], kernel: [7, 9] }

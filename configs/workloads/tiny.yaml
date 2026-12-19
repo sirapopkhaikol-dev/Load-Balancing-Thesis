@@ -1,0 +1,4 @@
+name: tiny
+description: งานเล็กที่สุดเท่าที่ทำได้ ใช้วัดเวลาที่ระบบเองเพิ่มเข้ามา ไม่ใช่เวลาคำนวณ
+mix:
+  - { type: telemetry, weight: 1, size: [8] }

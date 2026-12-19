@@ -1,0 +1,4 @@
+name: light
+description: งานเบาและขนาดเท่ากันหมด เป็นกรณีที่คาดว่าวิธีซับซ้อนไม่ช่วยอะไร
+mix:
+  - { type: telemetry, weight: 1, size: [2048] }

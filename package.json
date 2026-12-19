@@ -11,7 +11,8 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "node --test --test-timeout=10000 \"apps/**/*.test.ts\" \"packages/**/*.test.ts\"",
-    "check": "npm run typecheck && npm test"
+    "test:e2e": "node --test --test-timeout=60000 \"apps/**/*.e2e.ts\"",
+    "check": "npm run typecheck && npm test && npm run test:e2e"
   },
   "dependencies": {
     "yaml": "^2.9.1"

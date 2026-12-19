@@ -5,3 +5,5 @@ logs/
 run/
 *.pid
 .env
+.local/
+/cluster.yaml
