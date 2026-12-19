@@ -54,6 +54,13 @@ test('ยึดของบน GitHub ไม่ใช่ commit ที่ยั�
   commit('ยังไม่ได้ push');
   assert.equal(await resolveRef(dev, 'main'), pushed);
   await assert.rejects(resolveRef(dev, 'no-such-branch'), /no-such-branch/);
+
+  git(dev, 'checkout', '-q', '-b', 'feature/x');
+  const feature = commit('งานใหม่');
+  await assert.rejects(resolveRef(dev, 'feature/x'), /ยังไม่ได้ push/);
+  await assert.rejects(resolveRef(dev, feature), /ยังไม่ได้ push/);
+  git(dev, 'push', '-q', 'origin', 'feature/x');
+  assert.equal(await resolveRef(dev, 'feature/x'), feature);
 });
 
 test('มีคนแก้ไฟล์ใน app โดยตรง ต้องหยุดและไม่ทับงานนั้น', async () => {

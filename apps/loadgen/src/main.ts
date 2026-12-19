@@ -10,7 +10,7 @@ import { summarize } from './summary.ts';
 
 const { values: v } = parseArgs({
   options: {
-    target: { type: 'string', default: 'http://127.0.0.1:8080' },
+    target: { type: 'string', multiple: true, default: ['http://127.0.0.1:8080'] },
     workload: { type: 'string' },
     rps: { type: 'string', default: '50' },
     seconds: { type: 'string', default: '10' },
@@ -26,7 +26,7 @@ const seconds = Number(v.seconds);
 const warmupS = Number(v.warmup);
 const startedAt = new Date().toISOString();
 
-const client = new Client(new URL(v.target));
+const client = new Client(v.target.map((t) => new URL(t)));
 const samples = await runOpenLoop(client, buildSchedule(workload, { seed: Number(v.seed), rps: Number(v.rps), seconds }));
 client.close();
 

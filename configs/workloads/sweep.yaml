@@ -1,0 +1,7 @@
+name: sweep
+description: ไล่ขนาดงานทุกประเภทจากเล็กไปใหญ่ ใช้ดูว่าเวลาทำงานขึ้นกับขนาดและเครื่องอย่างไร
+mix:
+  - { type: telemetry, weight: 1, size: [256, 512, 1024, 2048, 4096] }
+  - { type: query, weight: 1, size: [50000, 100000, 200000, 400000, 800000] }
+  - { type: compress, weight: 1, size: [10000, 50000, 100000, 300000, 1000000] }
+  - { type: image, weight: 1, size: [256, 512], kernel: [3, 5, 7, 9] }

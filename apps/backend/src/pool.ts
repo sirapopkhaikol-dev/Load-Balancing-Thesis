@@ -11,8 +11,6 @@ export interface JobResult {
   result: number;
   /** เวลาที่ worker ใช้ทำงานนี้ */
   serviceMs: number;
-  /** เวลา CPU จริง ถ้าน้อยกว่า serviceMs มาก แปลว่าถูกโปรแกรมอื่นแย่ง CPU */
-  cpuMs: number;
   /** เวลาที่รออยู่ในคิว */
   queueMs: number;
 }

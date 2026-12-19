@@ -10,7 +10,7 @@ export interface Job {
 
 export type WorkerReply =
   | { kind: 'ready' }
-  | { kind: 'done'; result: number; serviceMs: number; cpuMs: number }
+  | { kind: 'done'; result: number; serviceMs: number }
   | { kind: 'failed'; error: string };
 
 const port = parentPort!;
@@ -32,11 +32,9 @@ function warmUp(): void {
 
 port.on('message', (job: Job) => {
   const t0 = performance.now();
-  const c0 = process.threadCpuUsage();
   try {
     const result = run(job.task, job.body, job.salt);
-    const cpu = process.threadCpuUsage(c0);
-    reply({ kind: 'done', result, serviceMs: performance.now() - t0, cpuMs: (cpu.user + cpu.system) / 1000 });
+    reply({ kind: 'done', result, serviceMs: performance.now() - t0 });
   } catch (err) {
     reply({ kind: 'failed', error: err instanceof Error ? err.message : String(err) });
   }

@@ -1,0 +1,10 @@
+# วัดซ้ำได้แค่ไหน: ส่ง request ชุดเดิม 5 ครั้ง p99 ควรต่างกันไม่เกิน 10%
+# ต้องวัด rr ด้วย เพราะ request ที่มาถึงเกือบพร้อมกันอาจสลับเครื่องกัน ผลจึงแกว่งง่ายกว่า wlc
+name: repeatability
+policies: [rr, wlc]
+workloads: [mixed]
+loads: [0.7]
+repeats: 5
+seconds: 60
+warmup: 10
+same_seed: true

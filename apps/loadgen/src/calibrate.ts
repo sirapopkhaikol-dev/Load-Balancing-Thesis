@@ -28,7 +28,7 @@ if (!v.cluster || !v.workload || !v.out) throw new Error('--cluster, --workload 
 
 const cluster = loadCluster(v.cluster);
 const seconds = Number(v.seconds);
-const rows = ['workload,mode,backend,type,size,kernel,service_ms,cpu_ms'];
+const rows = ['workload,mode,backend,type,size,kernel,service_ms'];
 const capacity: Record<string, { total: number; perBackend: Record<string, number> }> = {};
 
 for (const file of v.workload) {
@@ -36,8 +36,8 @@ for (const file of v.workload) {
   for (const mode of ['idle', 'full'] as const) {
     const perBackend = await Promise.all(cluster.backends.map(async (b) => {
       const rng = new Rng(99);
-      const record = (task: Task, serviceMs: number, cpuMs: number) =>
-        rows.push([workload.name, mode, b.id, task.type, task.size, task.kernel, serviceMs.toFixed(3), cpuMs.toFixed(3)].join(','));
+      const record = (task: Task, serviceMs: number) =>
+        rows.push([workload.name, mode, b.id, task.type, task.size, task.kernel, serviceMs.toFixed(3)].join(','));
       const rps = await closedLoop(b, mode === 'idle' ? 1 : b.workers * 2, seconds, () => drawTask(workload, rng), record);
       return [b.id, rps] as const;
     }));
@@ -55,7 +55,7 @@ console.log(JSON.stringify(capacity));
 /** ให้มี request ค้างอยู่ที่ backend จำนวนคงที่ตลอดเวลา คืนจำนวนงานที่เสร็จต่อวินาที (ไม่นับช่วง 20% แรก) */
 function closedLoop(
   backend: BackendConfig, concurrency: number, duration: number,
-  draw: () => Task, record: (task: Task, serviceMs: number, cpuMs: number) => void,
+  draw: () => Task, record: (task: Task, serviceMs: number) => void,
 ): Promise<number> {
   const client = new Client(new URL(`http://${backend.host.address}:${backend.port}`));
   const start = performance.now();
@@ -78,7 +78,7 @@ function closedLoop(
         const now = performance.now();
         if (now >= measureFrom && now < stopAt) {
           completed++;
-          record(task, reply.serviceMs, reply.cpuMs);
+          record(task, reply.serviceMs);
         }
         next();
       });

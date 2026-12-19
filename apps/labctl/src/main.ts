@@ -4,10 +4,11 @@ import { parseArgs } from 'node:util';
 import { parseDocument } from 'yaml';
 import { loadCluster, repoRoot, type Cluster } from '#shared/cluster.ts';
 import { deploy, resolveRef } from './deploy.ts';
-import { isDone, loadExperiment, planCells, resultsRoot, runCell, runLoadgen } from './experiment.ts';
+import { assertSameSetup, isDone, loadExperiment, planCells, resultsRoot, runCell, runLoadgen } from './experiment.ts';
 import { inspectHost, preflight } from './inspect.ts';
 import { ExperimentLock } from './lock.ts';
 import { backendService, getJson, lbService, start, stop } from './services.ts';
+import { quote, runOn } from './shell.ts';
 import { table } from './table.ts';
 
 const USAGE = `วิธีใช้: labctl <คำสั่ง> [--cluster ไฟล์.yaml]
@@ -59,8 +60,8 @@ async function main(): Promise<void> {
 
     case 'start':
       lock.assertFree();
+      await stopAll(); // ตัวที่เปิดค้างอยู่อาจใช้ค่าเก่าจาก cluster.yaml
       await Promise.all(backends.map(start));
-      await stop(lbService(cluster, clusterFile, flags.policy));
       await start(lbService(cluster, clusterFile, flags.policy));
       return showStatus(cluster);
 
@@ -100,7 +101,12 @@ async function main(): Promise<void> {
         if (!args[0]) throw new Error('ระบุไฟล์การทดลอง เช่น labctl run configs/experiments/smoke.yaml');
         const experiment = loadExperiment(args[0]);
         const root = cluster.loadgen.host.root;
-        const cells = planCells(experiment);
+        const cells = planCells(experiment, cluster.capacityRps);
+        assertSameSetup(root, experiment, {
+          commit: await runOn(cluster.loadgen.host, `git -C ${quote(cluster.loadgen.host.app)} rev-parse --short HEAD`),
+          cells,
+          backends: cluster.backends.map((b) => ({ id: b.id, workers: b.workers, speed: b.speed, cores: b.cores })),
+        });
         const todo = cells.filter((c) => !isDone(root, experiment, c));
         console.log(`${experiment.name}: ทั้งหมด ${cells.length} รอบ เสร็จแล้ว ${cells.length - todo.length} เหลือ ${todo.length} (ราว ${Math.ceil((todo.length * (experiment.seconds + 4)) / 60)} นาที)`);
         if (todo.length === 0) return;
@@ -109,7 +115,7 @@ async function main(): Promise<void> {
         for (const [i, cell] of todo.entries()) {
           const s = await runCell(cluster, clusterFile, experiment, cell, signal);
           console.log([
-            `[${i + 1}/${todo.length}]`, cell.workload, `load ${Math.round(cell.load * 100)}%`, cell.policy, `รอบ ${cell.rep}`,
+            `[${i + 1}/${todo.length}]`, cell.workload, cell.level, cell.policy, `รอบ ${cell.rep}`,
             `| p50 ${s.latencyMs.p50.toFixed(1)}  p95 ${s.latencyMs.p95.toFixed(1)}  p99 ${s.latencyMs.p99.toFixed(1)} ms`,
             `| ${s.throughputRps.toFixed(0)} req/s  error ${(s.errorRate * 100).toFixed(2)}%  ยิงช้า p99 ${s.lagMs.p99.toFixed(2)} ms`,
           ].join(' '));
@@ -129,13 +135,17 @@ async function checkReady(cluster: Cluster): Promise<boolean> {
   return checks.every((c) => c.level !== 'fail');
 }
 
-/** รันงานโดยถือ lock ไว้ และปิดโปรแกรมทุกตัวเมื่อจบเสมอ ไม่ทิ้งอะไรไว้บนเครื่องที่ใช้ร่วมกัน */
+/**
+ * รันงานโดยถือ lock ไว้ ปิดโปรแกรมทุกตัวก่อนเริ่ม (ตัวที่ค้างอยู่อาจใช้โค้ดหรือค่าเก่า)
+ * และปิดอีกครั้งเมื่อจบเสมอ ไม่ทิ้งอะไรไว้บนเครื่องที่ใช้ร่วมกัน
+ */
 async function withLock(lock: ExperimentLock, stopAll: () => Promise<unknown>, work: (signal: AbortSignal) => Promise<void>): Promise<void> {
   lock.acquire();
   const controller = new AbortController();
   const interrupt = () => controller.abort();
   process.once('SIGINT', interrupt).once('SIGTERM', interrupt);
   try {
+    await stopAll();
     await work(controller.signal);
   } catch (err) {
     if (!controller.signal.aborted) throw err;

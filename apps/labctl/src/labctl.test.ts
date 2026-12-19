@@ -9,13 +9,24 @@ const experiment: Experiment = {
   name: 't', policies: ['rr', 'wrr', 'wlc'], workloads: ['a', 'b'], loads: [0.5, 0.9], repeats: 3, seconds: 10, warmup: 1,
 };
 
+const capacity = { a: 1000, b: 200 };
+
 test('แต่ละรอบรันครบทุกแบบ ลำดับต่างกัน และได้ลำดับเดิมเมื่อสั่งใหม่', () => {
-  const cells = planCells(experiment);
-  assert.deepEqual(cells, planCells(experiment));
-  const rounds = [1, 2, 3].map((rep) => cells.filter((c) => c.rep === rep).map((c) => `${c.policy}${c.workload}${c.load}`));
+  const cells = planCells(experiment, capacity);
+  assert.deepEqual(cells, planCells(experiment, capacity));
+  const rounds = [1, 2, 3].map((rep) => cells.filter((c) => c.rep === rep).map((c) => `${c.policy}${c.workload}${c.level}`));
   assert.deepEqual(cells.map((c) => c.rep), [...Array(12).fill(1), ...Array(12).fill(2), ...Array(12).fill(3)]);
   for (const round of rounds) assert.equal(new Set(round).size, 12);
   assert.notDeepEqual(rounds[0], rounds[1]);
+});
+
+test('อัตรายิงคิดจากกำลังสูงสุดของ workload นั้น หรือใช้ค่าที่ระบุตรงๆ', () => {
+  const rates = new Set(planCells(experiment, capacity).map((c) => `${c.workload} ${c.level} ${c.rps}`));
+  assert.deepEqual([...rates].sort(), ['a load50 500', 'a load90 900', 'b load50 100', 'b load90 180']);
+  const { loads: _, ...rest } = experiment;
+  assert.deepEqual(planCells({ ...rest, policies: ['direct'], workloads: ['a'], rps: [3000], repeats: 1 }, {}),
+    [{ policy: 'direct', workload: 'a', level: 'rps3000', rps: 3000, rep: 1 }]);
+  assert.throws(() => planCells(experiment, { a: 1000 }), /"b", run labctl calibrate/);
 });
 
 const idle: HostFacts = {

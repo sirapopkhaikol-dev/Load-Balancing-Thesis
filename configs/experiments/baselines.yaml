@@ -1,0 +1,8 @@
+# เทียบอัลกอริทึมพื้นฐาน 3 ตัวครั้งแรก ใช้ดูว่าระบบแยกความต่างของอัลกอริทึมได้
+name: baselines
+policies: [rr, wrr, wlc]
+workloads: [mixed]
+loads: [0.6, 0.85]
+repeats: 3
+seconds: 40
+warmup: 10
