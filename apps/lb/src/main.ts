@@ -8,6 +8,7 @@ const { values: v } = parseArgs({
     cluster: { type: 'string' },
     policy: { type: 'string', default: 'rr' },
     'timeout-ms': { type: 'string', default: '10000' },
+    commit: { type: 'string', default: '' },
   },
 });
 if (!v.cluster) throw new Error('--cluster <file.yaml> is required');
@@ -19,6 +20,7 @@ const lb = await startLoadBalancer({
   targets: cluster.backends.map((b) => ({ ...b, address: b.host.address })),
   policy: createPolicy(v.policy),
   timeoutMs: Number(v['timeout-ms']),
+  commit: v.commit,
 });
 console.log(`${new Date().toISOString()} lb ready on ${cluster.lb.bind}:${lb.port} policy=${v.policy} backends=${cluster.backends.map((b) => b.id)}`);
 

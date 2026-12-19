@@ -12,8 +12,8 @@ export interface HostConfig {
   name: string;
   /** IP ที่เครื่องอื่นใช้เรียก */
   address: string;
-  /** ชื่อเครื่องใน ssh_config ถ้าไม่ใส่ แปลว่าเป็นเครื่องที่รันคำสั่งอยู่ */
-  ssh: string | null;
+  /** ค่าที่ต่อท้ายคำสั่ง ssh เพื่อเข้าเครื่องนั้น ถ้าเป็น null แปลว่าเป็นเครื่องที่รันคำสั่งอยู่ */
+  ssh: string[] | null;
   /** โฟลเดอร์ทำงานบนเครื่องนั้น ไฟล์ run/ และ logs/ จะอยู่ในนี้ */
   root: string;
   /** โฟลเดอร์ของโค้ดที่จะรัน */
@@ -39,9 +39,11 @@ export interface Cluster {
   lb: { host: HostConfig; bind: string; port: number; cores: string | null };
   loadgen: { host: HostConfig; cores: string | null };
   backends: BackendConfig[];
+  /** จำนวน request ต่อวินาทีสูงสุดที่ระบบรับได้ ของแต่ละ workload (ได้จาก labctl calibrate) */
+  capacityRps: Record<string, number>;
 }
 
-const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
+export const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 
 export function loadCluster(path: string): Cluster {
   try {
@@ -53,7 +55,8 @@ export function loadCluster(path: string): Cluster {
 
 export function parseCluster(yaml: string): Cluster {
   const raw = section(parse(yaml), 'cluster');
-  const hosts = Object.entries(section(raw.hosts, 'hosts')).map(([name, value]) => parseHost(name, value));
+  const sshConfig = optionalText(raw.ssh_config);
+  const hosts = Object.entries(section(raw.hosts, 'hosts')).map(([name, value]) => parseHost(name, value, sshConfig));
   const hostOf = (value: unknown, where: string) => {
     const host = hosts.find((h) => h.name === value);
     if (!host) throw new Error(`${where}: unknown host "${String(value)}"`);
@@ -94,12 +97,14 @@ export function parseCluster(yaml: string): Cluster {
     },
     loadgen: { host: hostOf(loadgen.host, 'loadgen'), cores: optionalText(loadgen.cores) },
     backends,
+    capacityRps: (raw.capacity_rps ?? {}) as Record<string, number>,
   };
 }
 
-function parseHost(name: string, value: unknown): HostConfig {
+function parseHost(name: string, value: unknown, sshConfig: string | null): HostConfig {
   const h = section(value, `hosts.${name}`);
-  const ssh = optionalText(h.ssh);
+  const sshName = optionalText(h.ssh);
+  const ssh = sshName ? [...(sshConfig ? ['-F', sshConfig] : []), sshName] : null;
   // path บนเครื่องอื่นต้องเขียนเต็ม ส่วนเครื่องนี้เขียนแบบเทียบกับโฟลเดอร์ repo ได้
   const path = (p: string) => (ssh ? p : resolve(repoRoot, p));
   const root = path(text(h.root, `hosts.${name}.root`));
