@@ -12,7 +12,10 @@ export type TaskType = (typeof TASK_TYPES)[number];
 
 export interface Task {
   type: TaskType;
-  /** image: ความกว้างภาพ, query: จำนวนแถว, telemetry/compress: ไม่ใช้ (ดูจาก body) */
+  /**
+   * image: ความกว้างภาพ, query: จำนวนแถว, telemetry: จำนวนค่า, compress: จำนวน byte
+   * สองตัวหลังอยู่ใน body ฝั่งที่อ่านจาก URL (parseTask) จึงได้ 0
+   */
   size: number;
   /** image: ขนาด kernel, ประเภทอื่นไม่ใช้ */
   kernel: number;
