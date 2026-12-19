@@ -10,7 +10,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "node --test \"apps/**/*.test.ts\" \"packages/**/*.test.ts\"",
+    "test": "node --test --test-timeout=10000 \"apps/**/*.test.ts\" \"packages/**/*.test.ts\"",
     "check": "npm run typecheck && npm test"
   },
   "dependencies": {
