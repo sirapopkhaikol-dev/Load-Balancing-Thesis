@@ -79,3 +79,20 @@ test('หยุดกลางคันแล้วสั่งใหม่ ท�
   assert.equal(mixed.code, 1);
   assert.match(mixed.out, /คนละแบบ \(ต่างที่: experiment\)/);
 });
+
+test('start ใช้ค่าล่าสุดใน cluster.yaml แม้โปรแกรมเดิมยังเปิดอยู่', async () => {
+  const workers = async () => ((await (await fetch('http://127.0.0.1:19281/stats')).json()) as { workers: number }).workers;
+  try {
+    const first = await labctl(['start']);
+    assert.equal(first.code, 0, first.out);
+    assert.equal(await workers(), 1);
+
+    writeFileSync(clusterFile, readFileSync(clusterFile, 'utf8').replaceAll('workers: 1', 'workers: 2'));
+    const second = await labctl(['start']);
+    assert.equal(second.code, 0, second.out);
+    assert.equal(await workers(), 2);
+  } finally {
+    await labctl(['stop']);
+  }
+  assert.deepEqual(services(), []);
+});

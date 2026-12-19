@@ -8,8 +8,11 @@ export async function resolveRef(repoDir: string, ref: string): Promise<string> 
 set -eu
 cd ${quote(repoDir)}
 git fetch -q --prune origin
-git rev-parse --verify -q ${quote(`origin/${ref}^{commit}`)} || git rev-parse --verify -q ${quote(`${ref}^{commit}`)} || {
+sha=$(git rev-parse --verify -q ${quote(`origin/${ref}^{commit}`)} || git rev-parse --verify -q ${quote(`${ref}^{commit}`)}) || {
   echo "ไม่พบ branch หรือ commit ชื่อ" ${quote(ref)} >&2; exit 1; }
+[ -n "$(git branch -r --contains "$sha")" ] || {
+  echo ${quote(ref)} "ยังไม่ได้ push ขึ้น GitHub สั่ง git push ก่อน แล้ว deploy ใหม่" >&2; exit 1; }
+echo "$sha"
 `);
 }
 

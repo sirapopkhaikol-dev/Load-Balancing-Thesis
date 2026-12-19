@@ -60,8 +60,8 @@ async function main(): Promise<void> {
 
     case 'start':
       lock.assertFree();
+      await stopAll(); // ตัวที่เปิดค้างอยู่อาจใช้ค่าเก่าจาก cluster.yaml
       await Promise.all(backends.map(start));
-      await stop(lbService(cluster, clusterFile, flags.policy));
       await start(lbService(cluster, clusterFile, flags.policy));
       return showStatus(cluster);
 
@@ -135,13 +135,17 @@ async function checkReady(cluster: Cluster): Promise<boolean> {
   return checks.every((c) => c.level !== 'fail');
 }
 
-/** รันงานโดยถือ lock ไว้ และปิดโปรแกรมทุกตัวเมื่อจบเสมอ ไม่ทิ้งอะไรไว้บนเครื่องที่ใช้ร่วมกัน */
+/**
+ * รันงานโดยถือ lock ไว้ ปิดโปรแกรมทุกตัวก่อนเริ่ม (ตัวที่ค้างอยู่อาจใช้โค้ดหรือค่าเก่า)
+ * และปิดอีกครั้งเมื่อจบเสมอ ไม่ทิ้งอะไรไว้บนเครื่องที่ใช้ร่วมกัน
+ */
 async function withLock(lock: ExperimentLock, stopAll: () => Promise<unknown>, work: (signal: AbortSignal) => Promise<void>): Promise<void> {
   lock.acquire();
   const controller = new AbortController();
   const interrupt = () => controller.abort();
   process.once('SIGINT', interrupt).once('SIGTERM', interrupt);
   try {
+    await stopAll();
     await work(controller.signal);
   } catch (err) {
     if (!controller.signal.aborted) throw err;
