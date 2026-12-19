@@ -4,10 +4,11 @@ import { parseArgs } from 'node:util';
 import { parseDocument } from 'yaml';
 import { loadCluster, repoRoot, type Cluster } from '#shared/cluster.ts';
 import { deploy, resolveRef } from './deploy.ts';
-import { isDone, loadExperiment, planCells, resultsRoot, runCell, runLoadgen } from './experiment.ts';
+import { assertSameSetup, isDone, loadExperiment, planCells, resultsRoot, runCell, runLoadgen } from './experiment.ts';
 import { inspectHost, preflight } from './inspect.ts';
 import { ExperimentLock } from './lock.ts';
 import { backendService, getJson, lbService, start, stop } from './services.ts';
+import { quote, runOn } from './shell.ts';
 import { table } from './table.ts';
 
 const USAGE = `วิธีใช้: labctl <คำสั่ง> [--cluster ไฟล์.yaml]
@@ -101,6 +102,11 @@ async function main(): Promise<void> {
         const experiment = loadExperiment(args[0]);
         const root = cluster.loadgen.host.root;
         const cells = planCells(experiment, cluster.capacityRps);
+        assertSameSetup(root, experiment, {
+          commit: await runOn(cluster.loadgen.host, `git -C ${quote(cluster.loadgen.host.app)} rev-parse --short HEAD`),
+          cells,
+          backends: cluster.backends.map((b) => ({ id: b.id, workers: b.workers, speed: b.speed, cores: b.cores })),
+        });
         const todo = cells.filter((c) => !isDone(root, experiment, c));
         console.log(`${experiment.name}: ทั้งหมด ${cells.length} รอบ เสร็จแล้ว ${cells.length - todo.length} เหลือ ${todo.length} (ราว ${Math.ceil((todo.length * (experiment.seconds + 4)) / 60)} นาที)`);
         if (todo.length === 0) return;

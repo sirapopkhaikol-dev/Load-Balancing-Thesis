@@ -72,4 +72,10 @@ test('หยุดกลางคันแล้วสั่งใหม่ ท�
 
   const third = await labctl(run());
   assert.match(third.out, /เสร็จแล้ว 4 เหลือ 0/);
+
+  // แก้การทดลองแต่ใช้ชื่อเดิม ต้องไม่ยอมให้ผลใหม่ไปปนกับผลเก่า
+  writeFileSync(experimentFile, readFileSync(experimentFile, 'utf8').replace('seconds: 1', 'seconds: 3'));
+  const mixed = await labctl(run());
+  assert.equal(mixed.code, 1);
+  assert.match(mixed.out, /คนละแบบ \(ต่างที่: experiment\)/);
 });

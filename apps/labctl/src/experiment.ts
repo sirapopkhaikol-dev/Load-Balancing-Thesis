@@ -23,6 +23,11 @@ export interface Experiment {
   repeats: number;
   seconds: number;
   warmup: number;
+  /**
+   * ปกติแต่ละรอบใช้ request คนละชุด (seed = เลขรอบ) เพื่อให้ผลไม่ขึ้นกับชุดใดชุดหนึ่ง
+   * ถ้าเป็น true ทุกรอบใช้ชุดเดียวกัน ผลที่แกว่งจึงมาจากตัวระบบล้วนๆ ใช้ตรวจว่าวัดซ้ำได้แค่ไหน
+   */
+  same_seed?: boolean;
 }
 
 /** การรันหนึ่งครั้งของการทดลอง */
@@ -76,6 +81,7 @@ export function cellDir(root: string, e: Experiment, c: Cell): string {
 }
 
 interface BackendStats {
+  commit: string | null;
   cpu: number;
   cpuWaitMs: number;
   memory: number;
@@ -102,7 +108,7 @@ export async function runCell(cluster: Cluster, clusterFile: string, e: Experime
   const targets = viaLb
     ? [`http://${cluster.lb.bind}:${cluster.lb.port}`]
     : cluster.backends.map((b) => `http://${b.host.address}:${b.port}`);
-  await waitIdle(cluster);
+  const before = await waitIdle(cluster);
 
   const final = cellDir(host.root, e, cell);
   const partial = `${final}.partial`;
@@ -123,7 +129,7 @@ export async function runCell(cluster: Cluster, clusterFile: string, e: Experime
     await runLoadgen(cluster, [
       ...targets.flatMap((t) => ['--target', t]), '--workload', workloadFile,
       '--rps', String(cell.rps), '--seconds', String(e.seconds), '--warmup', String(e.warmup),
-      '--seed', String(cell.rep), '--out', partial,
+      '--seed', String(e.same_seed ? 1 : cell.rep), '--out', partial,
     ], cores, signal);
   } finally {
     clearInterval(sampler);
@@ -135,7 +141,9 @@ export async function runCell(cluster: Cluster, clusterFile: string, e: Experime
     ...cell,
     experiment: e,
     workloadSpec: loadWorkload(workloadFile),
-    backends: cluster.backends.map((b) => ({ id: b.id, host: b.host.name, workers: b.workers, speed: b.speed, cores: b.cores })),
+    backends: cluster.backends.map((b, i) => ({
+      id: b.id, host: b.host.name, workers: b.workers, speed: b.speed, cores: b.cores, commit: before[i]!.commit,
+    })),
     lb: lbMetrics,
     finishedAt: new Date().toISOString(),
   }, null, 2)}\n`);
@@ -145,16 +153,36 @@ export async function runCell(cluster: Cluster, clusterFile: string, e: Experime
   return JSON.parse(readFileSync(join(final, 'summary.json'), 'utf8')) as CellSummary;
 }
 
+/**
+ * การทดลองชื่อเดียวกันต้องใช้โค้ดและการตั้งค่าเดียวกันทุกรอบ
+ * ถ้าแก้อะไรกลางทางแล้วรันต่อ ผลเก่ากับผลใหม่จะเทียบกันไม่ได้ โดยที่ดูจากกราฟไม่มีทางรู้
+ */
+export function assertSameSetup(root: string, e: Experiment, setup: { commit: string; cells: Cell[]; backends: unknown }): void {
+  const dir = join(root, 'results', e.name);
+  const file = join(dir, 'setup.json');
+  const now = JSON.parse(JSON.stringify({ experiment: e, ...setup })) as Record<string, unknown>;
+  if (existsSync(file)) {
+    const saved = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
+    const changed = Object.keys(now).filter((key) => JSON.stringify(saved[key]) !== JSON.stringify(now[key]));
+    if (changed.length > 0) {
+      throw new Error(`ผลเดิมใน ${dir} มาจากการตั้งค่าคนละแบบ (ต่างที่: ${changed.join(', ')})\nเปลี่ยน name ในไฟล์การทดลอง หรือย้ายโฟลเดอร์ผลเดิมออกก่อน`);
+    }
+    return;
+  }
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(file, `${JSON.stringify(now, null, 2)}\n`);
+}
+
 export function isDone(root: string, e: Experiment, cell: Cell): boolean {
   return existsSync(join(cellDir(root, e, cell), 'summary.json'));
 }
 
 /** รอจนงานที่ค้างจากรอบก่อนหมด รอบใหม่จะได้เริ่มจากศูนย์เหมือนกันทุกครั้ง */
-async function waitIdle(cluster: Cluster, timeoutMs = 30_000): Promise<void> {
+async function waitIdle(cluster: Cluster, timeoutMs = 30_000): Promise<BackendStats[]> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     const all = await Promise.all(cluster.backends.map((b) => getJson<BackendStats>(`http://${b.host.address}:${b.port}/stats`)));
-    if (all.every((s) => s.busy === 0 && s.queued === 0)) return;
+    if (all.every((s) => s.busy === 0 && s.queued === 0)) return all;
     if (Date.now() > deadline) throw new Error('backends still have work after 30 s, is someone else sending requests?');
     await sleep(200);
   }
