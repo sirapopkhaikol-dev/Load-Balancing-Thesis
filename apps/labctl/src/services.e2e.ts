@@ -68,3 +68,27 @@ test('เปิดไม่ขึ้นต้องบอกสาเหตุ�
   await assert.rejects(start(samePort), /EADDRINUSE/);
   assert.ok(performance.now() - t0 < 10_000);
 });
+
+test('มีโปรแกรมอื่นแย่งคอร์เดียวกัน ต้องเห็นจาก cpuWaitMs', async () => {
+  const pinned = backendService({ ...backend('B4', 19184), cores: '0' });
+  const url = `http://127.0.0.1:19184`;
+  const waitDuring = async (work: () => Promise<unknown>) => {
+    const read = async () => ((await (await fetch(`${url}/stats`)).json()) as { cpuWaitMs: number }).cpuWaitMs;
+    const before = await read();
+    await work();
+    return (await read()) - before;
+  };
+  const load = async () => {
+    for (let i = 0; i < 6; i++) await (await fetch(`${url}/image?size=512&kernel=9`)).arrayBuffer();
+  };
+  await start(pinned);
+  const hog = () => spawn('taskset', ['-c', '0', 'sh', '-c', 'while :; do :; done']);
+  try {
+    const alone = await waitDuring(load);
+    const rival = hog();
+    const contended = await waitDuring(load).finally(() => rival.kill('SIGKILL'));
+    assert.ok(contended > 200 && contended > alone * 5, `ปกติ ${alone.toFixed(0)} ms, ถูกแย่ง ${contended.toFixed(0)} ms`);
+  } finally {
+    await stop(pinned);
+  }
+});

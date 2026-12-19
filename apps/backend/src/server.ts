@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { availableParallelism, freemem, totalmem } from 'node:os';
 import { BadRequestError, hasBody, LIMITS, parseTask } from '#shared/tasks.ts';
 import { createDataset, type DatasetBuffers } from './compute.ts';
-import { CpuSampler, parseCores } from './cpu.ts';
+import { cpuWaitMs, CpuSampler, parseCores } from './cpu.ts';
 import { CancelledError, QueueFullError, TaskFailedError, WorkerPool } from './pool.ts';
 
 export interface BackendOptions {
@@ -50,6 +50,7 @@ export async function startBackend(opts: BackendOptions): Promise<Backend> {
         busy: pool.busy,
         queued: pool.queued,
         cpu: cpu.utilization,
+        cpuWaitMs: cpuWaitMs(),
         memory: 1 - freemem() / totalmem(),
         uptimeS: (Date.now() - startedAt) / 1000,
         ...counts,
@@ -77,7 +78,6 @@ export async function startBackend(opts: BackendOptions): Promise<Backend> {
         'content-length': Buffer.byteLength(text),
         'x-backend': opts.id,
         'x-service-ms': r.serviceMs.toFixed(3),
-        'x-cpu-ms': r.cpuMs.toFixed(3),
         'x-queue-ms': r.queueMs.toFixed(3),
         'x-load': String(pool.busy + pool.queued),
       });

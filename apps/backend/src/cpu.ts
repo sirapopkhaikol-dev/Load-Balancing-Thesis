@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 
 /** แปลง "3-5,15-17" เป็น [3, 4, 5, 15, 16, 17] */
 export function parseCores(spec: string): number[] {
@@ -48,4 +48,21 @@ export class CpuSampler {
   stop(): void {
     clearInterval(this.#timer);
   }
+}
+
+/**
+ * เวลารวมที่เธรดของ backend นี้พร้อมทำงานแต่ไม่ได้ CPU เพราะมีโปรแกรมอื่นใช้คอร์อยู่ (สะสมตั้งแต่เปิด)
+ * ปกติแทบไม่เพิ่มเลย ถ้าเพิ่มเร็วระหว่างทดลอง แปลว่ารอบนั้นถูกรบกวนและควรรันใหม่
+ */
+export function cpuWaitMs(): number {
+  let ns = 0;
+  for (const tid of readdirSync('/proc/self/task')) {
+    try {
+      // schedstat: เวลาที่ได้รัน, เวลาที่รอคิว CPU (นาโนวินาที), จำนวนครั้งที่ได้รัน
+      ns += Number(readFileSync(`/proc/self/task/${tid}/schedstat`, 'utf8').split(' ')[1]);
+    } catch {
+      // เธรดนั้นเพิ่งจบไป
+    }
+  }
+  return ns / 1e6;
 }

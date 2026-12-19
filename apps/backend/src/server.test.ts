@@ -22,10 +22,7 @@ test('ตอบผลลัพธ์พร้อมเวลาที่ใช�
   const res = await fetch(`${base}/image?size=256&kernel=5`);
   assert.equal(res.status, 200);
   assert.equal(res.headers.get('x-backend'), 'T1');
-  const service = Number(res.headers.get('x-service-ms'));
-  const cpu = Number(res.headers.get('x-cpu-ms'));
-  assert.ok(service > 0);
-  assert.ok(cpu > 0);
+  assert.ok(Number(res.headers.get('x-service-ms')) > 0);
   assert.ok(Number(res.headers.get('x-queue-ms')) >= 0);
 });
 

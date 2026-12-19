@@ -88,7 +88,7 @@ test('ต่อไม่ได้ หมดเวลา และถูกตั
 test('สรุปผลตัด warm-up นับ error แยก และ percentile ถูกต้อง', () => {
   const sample = (atMs: number, latencyMs: number, status = 200): Sample => ({
     arrival: { atMs, task: query }, lagMs: 0, latencyMs, status, error: '', backend: 'B1',
-    serviceMs: 1, cpuMs: 1, queueMs: 0, decisionUs: NaN,
+    serviceMs: 1, queueMs: 0, decisionUs: NaN,
   });
   const samples = [sample(10, 9999), ...Array.from({ length: 100 }, (_, i) => sample(1000 + i, i + 1)), sample(1500, 5, 503)];
   const s = summarize(samples, { warmupS: 1, seconds: 3 });

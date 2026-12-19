@@ -63,6 +63,7 @@ export function cellDir(root: string, e: Experiment, c: Cell): string {
 
 interface BackendStats {
   cpu: number;
+  cpuWaitMs: number;
   memory: number;
   busy: number;
   queued: number;
@@ -93,13 +94,13 @@ export async function runCell(cluster: Cluster, clusterFile: string, e: Experime
   rmSync(partial, { recursive: true, force: true });
   mkdirSync(partial, { recursive: true });
 
-  const resources = ['at_ms,id,cpu,memory,busy,queued'];
+  const resources = ['at_ms,id,cpu,cpu_wait_ms,memory,busy,queued'];
   const t0 = performance.now();
   const sampler = setInterval(async () => {
     const at = (performance.now() - t0).toFixed(0);
     await Promise.allSettled(cluster.backends.map(async (b) => {
       const s = await getJson<BackendStats>(`http://${b.host.address}:${b.port}/stats`);
-      resources.push([at, b.id, s.cpu.toFixed(3), s.memory.toFixed(3), s.busy, s.queued].join(','));
+      resources.push([at, b.id, s.cpu.toFixed(3), s.cpuWaitMs.toFixed(1), s.memory.toFixed(3), s.busy, s.queued].join(','));
     }));
   }, 1000);
 

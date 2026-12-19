@@ -8,7 +8,6 @@ export interface Reply {
   error: string;
   backend: string;
   serviceMs: number;
-  cpuMs: number;
   queueMs: number;
   decisionUs: number;
 }
@@ -75,7 +74,6 @@ export class Client {
         error,
         backend: String(headers['x-backend'] ?? ''),
         serviceMs: number('x-service-ms'),
-        cpuMs: number('x-cpu-ms'),
         queueMs: number('x-queue-ms'),
         decisionUs: number('x-decision-us'),
       });
