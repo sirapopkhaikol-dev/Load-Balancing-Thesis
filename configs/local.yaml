@@ -1,0 +1,11 @@
+# ทุกอย่างรันในเครื่องเดียว (เหมือน localhost ของงานเว็บ) ใช้ลองโค้ดก่อนขึ้นแล็บ
+# ตัวเลขความเร็วจากโหมดนี้ใช้ในงานวิจัยไม่ได้ เพราะทุกโปรแกรมแย่ง CPU กัน
+name: local
+hosts:
+  local: { address: 127.0.0.1, root: .local, app: ., node: node }
+lb: { host: local, bind: 127.0.0.1, port: 18080 }
+loadgen: { host: local }
+backends:
+  - { id: B1, host: local, port: 19101, workers: 1, speed: 1 }
+  - { id: B2, host: local, port: 19102, workers: 1, speed: 1 }
+  - { id: B3, host: local, port: 19103, workers: 1, speed: 1 }

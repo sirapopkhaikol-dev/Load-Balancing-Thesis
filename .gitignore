@@ -1,0 +1,9 @@
+node_modules/
+__pycache__/
+results/
+logs/
+run/
+*.pid
+.env
+.local/
+/cluster.yaml

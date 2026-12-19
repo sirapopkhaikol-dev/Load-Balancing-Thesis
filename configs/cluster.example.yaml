@@ -1,0 +1,26 @@
+# ตัวอย่างผังแล็บจริง คัดลอกไปเป็น ../cluster.yaml (ข้างโฟลเดอร์ repo) แล้วใส่ IP จริง
+# ไฟล์จริงไม่เข้า git เพราะ repo เป็น public
+name: lab
+repo: https://github.com/sirapopkhaikol-dev/Load-Balancing-Thesis.git
+ssh_config: /home/USER/nonkun/ssh_config
+
+hosts:
+  # ไม่มี ssh แปลว่าเป็นเครื่องที่รัน labctl อยู่
+  headnode: { address: 10.0.0.10, root: /home/USER/nonkun }
+  node1: { address: 10.0.0.11, ssh: node1, root: /home/USER/nonkun }
+  node2: { address: 10.0.0.12, ssh: node2, root: /home/USER/nonkun }
+
+# LB กับตัวยิงโหลดอยู่คนละคอร์ จะได้ไม่แย่ง CPU กัน
+lb: { host: headnode, bind: 127.0.0.1, port: 8080, cores: "0-1" }
+loadgen: { host: headnode, cores: "2-3" }
+
+# node2 มี 12 คอร์ แบ่งตามกลุ่มที่ใช้ L3 cache ร่วมกัน กลุ่มละ 3 คอร์ (เว้นกลุ่ม 0-2,12-14 ไว้ให้ระบบและคนอื่น)
+# speed คือความเร็วต่อ worker เทียบกับ node1
+backends:
+  - { id: B1, host: node1, port: 9101, cores: "0-3", workers: 3, speed: 1.00 }
+  - { id: B2, host: node2, port: 9102, cores: "3-5,15-17", workers: 3, speed: 1.36 }
+  - { id: B3, host: node2, port: 9103, cores: "6-8,18-20", workers: 3, speed: 1.36 }
+  - { id: B4, host: node2, port: 9104, cores: "9-11,21-23", workers: 3, speed: 1.36 }
+
+# request ต่อวินาทีสูงสุดที่ระบบรับได้ คำสั่ง labctl calibrate จะเติมให้
+capacity_rps: {}

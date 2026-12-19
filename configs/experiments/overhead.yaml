@@ -1,0 +1,9 @@
+# LB เพิ่มเวลาเท่าไหร่: ยิง request ชุดเดียวกันตรงไปที่ backend (direct) เทียบกับผ่าน LB (rr)
+# ใช้งานเล็กที่สุด เวลาที่เห็นจึงเป็นเวลาของระบบล้วนๆ
+name: overhead
+policies: [direct, rr]
+workloads: [tiny]
+rps: [1500, 3000]
+repeats: 3
+seconds: 20
+warmup: 7   # ให้ V8 แปลโค้ดเป็นภาษาเครื่องและเปิดสายไว้ครบก่อนเริ่มวัด
